@@ -51,12 +51,13 @@ import {initializeFirestore,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,onS
 
 // ▼▼ Firebase Console > Project settings > Your apps > Web app'ten kopyala ▼▼
 const firebaseConfig = {
-  apiKey: "BURAYA",
-  authDomain: "BURAYA",
-  projectId: "BURAYA",
-  storageBucket: "BURAYA",
-  messagingSenderId: "BURAYA",
-  appId: "BURAYA"
+  apiKey: "AIzaSyC-r50ak6dihIGdjO8FanXXEqiZIzTSxKU",
+  authDomain: "cookshopistinye-eb54c.firebaseapp.com",
+  projectId: "cookshopistinye-eb54c",
+  storageBucket: "cookshopistinye-eb54c.firebasestorage.app",
+  messagingSenderId: "999150427655",
+  appId: "1:999150427655:web:7b618338139b710f6994a2",
+  measurementId: "G-MWZEJ9X1MR"
 };
 // ▲▲▲
 const BRANCH="Cookshop İstinye";
@@ -101,7 +102,7 @@ function listenDay(){unD&&unD();const a=new Date(day+"T00:00:00"),b=new Date(a);
   unD=onSnapshot(query(collection(db,"breaks"),where("startTime",">=",Timestamp.fromDate(a)),where("startTime","<",Timestamp.fromDate(b)),orderBy("startTime","desc")),
    s=>{dayLogs=s.docs.map(m).filter(x=>x.branch===BRANCH&&x.startTime);paint(1)},fail)}
 function init(){
-  if(firebaseConfig.apiKey==="BURAYA"){err="firebaseConfig bilgilerini index.html içine yapıştır.";return}
+  if(!firebaseConfig.apiKey){err="firebaseConfig eksik.";return}
   db=initializeFirestore(initializeApp(firebaseConfig),{experimentalAutoDetectLongPolling:true});
   onSnapshot(query(collection(db,"employees"),orderBy("name")),s=>{emps=s.docs.map(m).filter(e=>e.active!==false);empsReady=true;paint(1)},fail);
   onSnapshot(query(collection(db,"breaks"),where("status","==","active")),s=>{
@@ -113,7 +114,7 @@ function init(){
 }
 
 // ---------- Görünümler ----------
-const hdr=r=>'<div class="top"><span class="brand">☕ Cookshop İstinye</span>'+(r||"")+'</div>'+(err?'<div id="err">'+E(err)+'</div>':"");
+const hdr=r=>'<div class="top"><span class="brand">☕ Cookshop İstinye <small style="color:var(--mut);font-weight:400">v2</small></span>'+(r||"")+'</div>'+(err?'<div id="err">'+E(err)+'</div>':"");
 const typesBtns=()=>'<div class="types">'+Object.keys(TYPES).map(t=>'<button data-a="type" data-id="'+t+'" class="'+(t===type?"on":"")+'">'+cap(t)+' <small>'+TYPES[t]+'dk</small></button>').join("")+'</div>';
 const onList=(adm)=>active.length?active.map(b=>'<div class="row"><div class="n">'+E(b.employeeName)+'<small>'+cap(b.type)+' · '+hhmm(b.startTime.toDate())+' · '+lim(b)+' dk</small></div><div class="t" data-s="'+st(b)+'" data-l="'+lim(b)+'">00:00</div>'+(adm?'<button class="end" data-a="end" data-id="'+b.id+'">Bitir</button>':"")+'</div>').join(""):'<div class="empty">Şu an kimse molada değil.</div>';
 
