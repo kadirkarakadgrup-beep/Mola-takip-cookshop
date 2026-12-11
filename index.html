@@ -78,13 +78,20 @@ select,input{background:#fff;border-color:var(--line);box-shadow:inset 0 2px 4px
 .logo{box-shadow:0 8px 24px rgba(20,30,50,.18);border:1px solid var(--line)}
 .pc{color:var(--tx)}.pc .ch{color:var(--mut)}
 #err{color:#fff}
+
+/* ---- Logo yazısı (COOK kalın + SHOP. ince) ---- */
+.wm{font-family:"Helvetica Neue",Helvetica,Arial,Roboto,sans-serif;letter-spacing:-.035em;color:#000;white-space:nowrap}
+.wm b{font-weight:900}.wm i{font-style:normal;font-weight:300}
+.hero h1.wmh{font-size:44px;line-height:1.05;margin:0}
+.wsub{display:block;font-family:"Helvetica Neue",Helvetica,Arial,Roboto,sans-serif;font-size:15px;font-weight:300;letter-spacing:.45em;margin-top:8px;color:#000;padding-left:.45em}
+.brand .wm{font-size:19px}
 </style>
 </head>
 <body>
 <main id="app"></main><div id="toast" role="status"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {initializeFirestore,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,onSnapshot,query,where,orderBy,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,onSnapshot,query,where,orderBy,serverTimestamp,Timestamp,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ▼▼ Firebase Console > Project settings > Your apps > Web app'ten kopyala ▼▼
 const firebaseConfig = {
@@ -99,6 +106,7 @@ const firebaseConfig = {
 // ▲▲▲
 const BRANCH="Cookshop İstinye";
 const TYPES={yemek:30,çay:10,sigara:10,diğer:15}; // varsayılan; yönetici Ayarlar'dan değiştirir
+const AUTO_MIN=5; // bitirilmeyen mola, süre dolduktan kaç dk sonra otomatik kapanır
 let MAXD=3; // günlük mola hakkı (yönetici değiştirir)
 
 const $=s=>document.querySelector(s),app=$("#app");
@@ -116,7 +124,7 @@ let tt;const toast=m=>{const t=$("#toast");t.textContent=m;t.style.display="bloc
 
 let emps=[],active=[],dayLogs=[],adminH="",adminLoaded=false,empsReady=false,actReady=false,err="",
  meId=LS.g("ck_me"),isAdmin=SS.g("ck_adm")==="1",view=isAdmin?"admin":(LS.g("ck_me")?"staff":"auth"),
- authMode="home",selId="",q="",regName="",regPw="",regPhoto="",tab="pano",type="yemek",showOn=false,day=ymd(new Date()),delId="",resetId="",dayReady=false,cfgDenied=false,regAt=0,al={};
+ authMode="home",selId="",q="",regName="",regPw="",regPhoto="",tab="pano",type="yemek",showOn=false,day=ymd(new Date()),delId="",resetId="",clrAsk=false,pend=[],dayReady=false,cfgDenied=false,regAt=0,al={};
 const curMe=()=>emps.find(e=>e.id===meId);
 const mineOf=me=>active.find(b=>b.employeeId===me.id||b.employeeName===me.name);
 
@@ -142,7 +150,9 @@ function listenDay(){unD&&unD();dayReady=false;const a=new Date(day+"T00:00:00")
 function init(){
   if(!firebaseConfig.apiKey){err="firebaseConfig eksik.";return}
   db=initializeFirestore(initializeApp(firebaseConfig),{experimentalAutoDetectLongPolling:true});
-  onSnapshot(query(collection(db,"employees"),orderBy("name")),s=>{emps=s.docs.map(m).filter(e=>e.active!==false);empsReady=true;paint(1)},fail);
+  onSnapshot(query(collection(db,"employees"),orderBy("name")),s=>{const all=s.docs.map(m).filter(e=>e.active!==false),np=all.filter(e=>e.pending===true);
+    if(empsReady&&view==="admin")np.filter(e=>!pend.some(p=>p.id===e.id)).forEach(e=>notify("Yeni kayıt isteği",e.name,e.id));
+    pend=np;emps=all.filter(e=>e.pending!==true);empsReady=true;paint(1)},fail);
   onSnapshot(query(collection(db,"breaks"),where("status","==","active")),s=>{
     const prev=active;active=s.docs.map(m).filter(b=>b.branch===BRANCH&&b.startTime).sort((a,b)=>st(a)-st(b));
     if(actReady&&view==="admin")active.filter(b=>!prev.some(p=>p.id===b.id)).forEach(b=>notify("Molaya çıkan var",b.employeeName+" · "+cap(b.type),b.id));
@@ -155,8 +165,10 @@ function init(){
 }
 
 // ---------- Görünümler ----------
-const hdr=r=>'<div class="top"><span class="brand">☕ Cookshop İstinye <small style="color:var(--mut);font-weight:400">v5</small></span>'+(r||"")+'</div>'+(err?'<div id="err">'+E(err)+'</div>':"");
+const WM='<span class="wm"><b>COOK</b><i>SHOP.</i></span>';
+const hdr=r=>'<div class="top"><span class="brand">'+WM+' <small style="color:var(--mut);font-weight:400">İstinye · v6</small></span>'+(r||"")+'</div>'+(err?'<div id="err">'+E(err)+'</div>':"");
 const typesBtns=()=>'<div class="types">'+Object.keys(TYPES).map(t=>'<button data-a="type" data-id="'+t+'" class="'+(t===type?"on":"")+'">'+cap(t)+' <small>'+TYPES[t]+'dk</small></button>').join("")+'</div>';
+const pendBox=()=>pend.length?'<div class="card"><b>🔔 Kayıt istekleri ('+pend.length+')</b>'+pend.map(e=>'<div class="row">'+avatar(e,"sm")+'<div class="n"><b>'+E(e.name)+'</b></div><button class="sm a" data-a="appr" data-id="'+e.id+'">Onayla</button><button class="sm r" data-a="rej" data-id="'+e.id+'">Reddet</button></div>').join("")+'</div>':"";
 const onList=(adm)=>active.length?active.map(b=>'<div class="row">'+avatar(emps.find(e=>e.id===b.employeeId)||{name:b.employeeName},"sm")+'<div class="n">'+E(b.employeeName)+'<small>'+cap(b.type)+' · '+hhmm(b.startTime.toDate())+' · '+lim(b)+' dk</small></div><div class="t" data-s="'+st(b)+'" data-l="'+lim(b)+'">00:00</div>'+(adm?'<button class="end" data-a="end" data-id="'+b.id+'">Bitir</button>':"")+'</div>').join(""):'<div class="empty">Şu an kimse molada değil.</div>';
 
 const initials=n=>String(n||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toLocaleUpperCase("tr");
@@ -165,14 +177,15 @@ const plist=()=>{const k=q.toLocaleLowerCase("tr").trim(),L=emps.filter(e=>!k||e
   return L.length?L.map(e=>'<button class="pc" data-a="pick" data-id="'+e.id+'">'+avatar(e)+'<span class="pn">'+E(e.name)+'</span><span class="ch">›</span></button>').join(""):'<div class="empty center">'+(empsReady?(emps.length?"Bulunamadı.":"Henüz kimse kayıtlı değil. Kayıt ol."):"Yükleniyor…")+'</div>'};
 function vAuth(){
   const back=to=>'<button class="sm" data-a="mode" data-id="'+to+'">‹ Geri</button>';
+  if(authMode==="sent")return hdr()+'<div class="center" style="margin-top:50px"><div style="font-size:64px">✅</div><h1>İsteğin gönderildi</h1><p class="sub">Yönetici onayladığında Personel Girişi listesinde adını göreceksin.</p><button class="go" data-a="mode" data-id="home">Ana sayfa</button></div>';
   if(authMode==="list")return hdr(back("home"))+'<h1 class="center">Personel Girişi</h1><div class="srch"><input id="q" placeholder="🔎 Adını yaz…" value="'+E(q)+'" autocomplete="off"></div><div id="plist">'+plist()+'</div>';
   if(authMode==="pw"){const e=emps.find(x=>x.id===selId);if(!e){authMode="list";return vAuth()}
     return hdr(back("list"))+'<div class="center" style="margin-top:20px">'+avatar(e,"xl")+'<h1>'+E(e.name)+'</h1><p class="sub">'+(e.h?"Şifreni gir.":"İlk giriş: kendine bir şifre belirle (en az 4).")+'</p></div><div class="card"><input id="pw" type="password" placeholder="'+(e.h?"Şifren":"Yeni şifre")+'" autocomplete="current-password"><button class="go" data-a="login" data-enter>Giriş yap</button></div>'}
-  if(authMode==="reg")return hdr(back("home"))+'<h1 class="center">Kayıt ol</h1><p class="sub center">Bir kere kaydol, sonraki girişlerde adın listede olur.</p><div class="card center"><div id="rprev">'+(regPhoto?'<img class="av xl" src="'+regPhoto+'" alt="">':'<div class="av ini xl">📷</div>')+'</div><button class="sm" data-a="pickreg">Fotoğraf seç</button><div style="height:14px"></div><input id="rn" placeholder="Ad Soyad" autocomplete="name" value="'+E(regName)+'"><input id="rp" type="password" placeholder="Şifre belirle (en az 4)" autocomplete="new-password" value="'+E(regPw)+'"><button class="go" data-a="reg" data-enter>Kaydol</button></div><input type="file" id="rf" accept="image/*" hidden>';
-  return (err?'<div id="err">'+E(err)+'</div>':"")+'<div class="home"><div class="hero"><img class="logo" src="icon-512.png" alt="Cookshop"><h1>Cookshop İstinye</h1><div class="tag">PERSONEL MOLA TAKİP</div></div><div>'
+  if(authMode==="reg")return hdr(back("home"))+'<h1 class="center">Kayıt ol</h1><p class="sub center">Kaydın yöneticiye gönderilir. Onaylanınca giriş yapabilirsin.</p><div class="card center"><div id="rprev">'+(regPhoto?'<img class="av xl" src="'+regPhoto+'" alt="">':'<div class="av ini xl">📷</div>')+'</div><button class="sm" data-a="pickreg">Fotoğraf seç</button><div style="height:14px"></div><input id="rn" placeholder="Ad Soyad" autocomplete="name" value="'+E(regName)+'"><input id="rp" type="password" placeholder="Şifre belirle (en az 4)" autocomplete="new-password" value="'+E(regPw)+'"><button class="go" data-a="reg" data-enter>İstek gönder</button></div><input type="file" id="rf" accept="image/*" hidden>';
+  return (err?'<div id="err">'+E(err)+'</div>':"")+'<div class="home"><div class="hero"><img class="logo" src="icon-512.png" alt="Cookshop"><h1 class="wmh">'+WM+'<span class="wsub">İSTİNYE</span></h1><div class="tag">PERSONEL MOLA TAKİP</div></div><div>'
    +'<button class="opt" data-a="mode" data-id="list"><span class="ic" style="background:#fff">👤</span><span><b>Personel Girişi</b><small>Adını seç, şifreni gir</small></span><span class="ch">›</span></button>'
    +'<button class="opt" data-a="toadm"><span class="ic" style="background:#f6e3b4">🔑</span><span><b>Yönetici Girişi</b><small>Yönetici şifresiyle gir</small></span><span class="ch">›</span></button>'
-   +'<button class="pill" data-a="mode" data-id="reg">➕ Kayıt ol</button><div class="ver">v5</div></div></div>';
+   +'<button class="pill" data-a="mode" data-id="reg">➕ Kayıt ol</button><div class="ver">v6</div></div></div>';
 }
 function vALogin(){
   const first=adminLoaded&&!adminH;
@@ -189,7 +202,7 @@ function vStaff(){
   return h;
 }
 function vAdmin(){
-  let h=hdr('<button class="sm" data-a="admout">Çıkış</button>')+'<div class="tabs"><button data-a="tab" data-id="pano" class="'+(tab=="pano"?"on":"")+'">Pano</button><button data-a="tab" data-id="staff" class="'+(tab=="staff"?"on":"")+'">Personel</button><button data-a="tab" data-id="set" class="'+(tab=="set"?"on":"")+'">Ayarlar</button></div>'+notifBar();
+  let h=hdr('<button class="sm" data-a="admout">Çıkış</button>')+'<div class="tabs"><button data-a="tab" data-id="pano" class="'+(tab=="pano"?"on":"")+'">Pano</button><button data-a="tab" data-id="staff" class="'+(tab=="staff"?"on":"")+'">Personel</button><button data-a="tab" data-id="set" class="'+(tab=="set"?"on":"")+'">Ayarlar</button></div>'+notifBar()+pendBox();
   if(tab=="pano"){
     const L=dayLogs,isT=day===ymd(new Date());
     const mins=L.reduce((a,b)=>a+dur(b),0),late=L.filter(b=>dur(b)>lim(b)).length;
@@ -199,14 +212,15 @@ function vAdmin(){
     h+='<div class="grid"><div class="st"><span class="sub">Şu an molada</span><b style="color:var(--ac)">'+active.length+'</b></div><div class="st"><span class="sub">Toplam mola</span><b>'+L.length+'</b></div><div class="st"><span class="sub">Toplam süre</span><b>'+mins+' dk</b></div><div class="st"><span class="sub">Süre aşımı</span><b class="'+(late?"late-t":"")+'">'+late+'</b></div></div>';
     h+='<h2>Şu an molada</h2><div class="card">'+onList(true)+'</div>';
     h+='<h2>Kaç mola yaptı? ('+(isT?"bugün":day)+') · günlük hak: '+MAXD+'</h2>'+(isT?'<p class="sub" style="margin:-4px 0 10px;font-size:13px">♻ Sıfırla: kişinin bugünkü mola hakkını yeniden açar. Kayıtlar silinmez.</p>':"")+'<div class="card">'+(per.length?per.map(p=>'<div class="row"><div class="n">'+E(p.n)+'<small>'+(p.by||"Mola yok")+' · hak '+p.u+'/'+MAXD+'</small></div><div style="text-align:right"><b>'+p.c+' mola</b><small>'+p.m+' dk</small></div>'+(isT&&p.u?(resetId===p.n?'<button class="sm r" data-a="rst" data-id="'+E(p.n)+'">Emin misin?</button>':'<button class="sm" data-a="askrst" data-id="'+E(p.n)+'">♻ Sıfırla</button>'):"")+'</div>').join(""):'<div class="empty">Personel yok.</div>')+'</div>';
-    h+='<h2>Kayıtlar</h2><div class="card">'+(L.length?L.map(b=>'<div class="row"><div class="n">'+E(b.employeeName)+'<small>'+cap(b.type)+' · '+hhmm(b.startTime.toDate())+(b.endTime?'–'+hhmm(b.endTime.toDate()):' · devam ediyor')+(b.reset?' · hak sıfırlandı':'')+'</small></div><div class="'+(dur(b)>lim(b)?"late-t":"")+'">'+dur(b)+'/'+lim(b)+' dk</div></div>').join(""):'<div class="empty">Bu gün için kayıt yok.</div>')+'</div>';
+    h+='<h2>Kayıtlar</h2><div class="card">'+(L.length?L.map(b=>'<div class="row"><div class="n">'+E(b.employeeName)+'<small>'+cap(b.type)+' · '+hhmm(b.startTime.toDate())+(b.endTime?'–'+hhmm(b.endTime.toDate()):' · devam ediyor')+(b.reset?' · hak sıfırlandı':'')+(b.auto?' · otomatik kapandı':'')+'</small></div><div class="'+(dur(b)>lim(b)?"late-t":"")+'">'+dur(b)+'/'+lim(b)+' dk</div></div>').join(""):'<div class="empty">Bu gün için kayıt yok.</div>')+'</div>';
   }else if(tab=="set"){
     h+='<div class="card"><b>⏱ Mola süreleri (dakika)</b><p class="sub" style="margin:4px 0 12px;font-size:14px">Her mola türü için personelin kullanabileceği süre.</p>'
      +Object.keys(TYPES).map(k=>'<div class="row" style="padding:4px 0;border:0"><div class="n" style="font-size:17px">'+cap(k)+'</div><input id="s_'+k+'" type="number" inputmode="numeric" min="1" max="240" value="'+TYPES[k]+'" style="width:110px;margin:0;text-align:center"></div>').join("")+'</div>';
     h+='<div class="card"><b>🔢 Günlük mola hakkı</b><p class="sub" style="margin:4px 0 12px;font-size:14px">Bir personel bir günde en fazla kaç mola yapabilir.</p><input id="s_max" type="number" inputmode="numeric" min="1" max="20" value="'+MAXD+'" style="width:110px;margin:0;text-align:center"></div>';
     h+='<button class="go" data-a="savecfg">Ayarları kaydet</button>';
     if(cfgDenied)h+='<div id="err" style="margin-top:14px">Ayarlar okunamadı. Firestore kurallarında <b>settings</b> koleksiyonunun tüm belgelerine izin ver.</div>';
-    h+='<p class="sub" style="margin-top:14px;font-size:13px">Yeni süreler sonraki molalardan itibaren geçerli olur. Devam eden molalar başladıkları süreyle biter.</p>';
+    h+='<p class="sub" style="margin-top:14px;font-size:13px">Yeni süreler sonraki molalardan itibaren geçerli olur. Devam eden molalar başladıkları süreyle biter. Bitir butonuna basılmayan mola, süre dolduktan '+AUTO_MIN+' dk sonra otomatik kapanır.</p>';
+    h+='<h2>Kayıtlar</h2><div class="card"><b>🗑 Tüm mola kayıtlarını temizle</b><p class="sub" style="margin:4px 0 12px;font-size:14px">Bu şubenin bütün mola kayıtlarını (devam edenler dahil) kalıcı olarak siler. Personel listesi silinmez.</p>'+(clrAsk?'<button class="go" style="background:linear-gradient(#ff8b78,#d9412c);color:#fff;--edge:#a52a18;border-color:#a52a18" data-a="clr">Emin misin? Hepsini sil</button>':'<button class="ghost" data-a="askclr" style="margin:0">Kayıtları temizle</button>')+'</div>';
   }else{
     h+='<div class="card"><b>Yeni personel</b><div style="height:8px"></div><input id="nn" placeholder="Ad Soyad"><input id="np" type="password" placeholder="Şifre (boş bırakırsan ilk girişte kendisi belirler)"><button class="go" data-a="addst" data-enter>Ekle</button></div>';
     h+=emps.map(e=>'<div class="card"><div class="row" style="padding-top:0;border:0">'+avatar(e,"sm")+'<div class="n"><b>'+E(e.name)+'</b>'+(e.h?"":'<small>Şifre yok</small>')+'</div>'+(delId===e.id?'<button class="sm r" data-a="del" data-id="'+e.id+'">Emin misin? Sil</button>':'<button class="sm" data-a="askdel" data-id="'+e.id+'">Sil</button>')+'</div><div style="display:flex;gap:8px"><input id="r_'+e.id+'" type="password" placeholder="Yeni şifre ata" style="margin:0"><button class="sm a" data-a="reset" data-id="'+e.id+'">Şifre ata</button></div></div>').join("")||'<div class="empty">Henüz personel yok.</div>';
@@ -242,10 +256,10 @@ async function act(a,id){try{switch(a){
   case"notif":await askNotif();return paint();
   case"reg":{const name=val("#rn").trim().replace(/\s+/g," "),pw=val("#rp");
     if(name.length<2)return toast("Adını yaz.");if(pw.length<4)return toast("Şifre en az 4 karakter olmalı.");
-    if(emps.some(e=>e.name.toLocaleLowerCase("tr")===name.toLocaleLowerCase("tr")))return toast("Bu isim zaten kayıtlı. Giriş yapmayı dene.");
+    if([...emps,...pend].some(e=>e.name.toLocaleLowerCase("tr")===name.toLocaleLowerCase("tr")))return toast("Bu isim zaten kayıtlı ya da onay bekliyor.");
     const r=doc(collection(db,"employees"));regAt=Date.now();
-    await setDoc(r,{name,h:await sha(r.id+"|"+pw),role:"",active:true,photo:regPhoto||"",createdAt:serverTimestamp()});
-    meId=r.id;regName=regPw=regPhoto="";authMode="home";LS.s("ck_me",meId);view="staff";await askNotif();return paint()}
+    await setDoc(r,{name,h:await sha(r.id+"|"+pw),role:"",active:true,pending:true,photo:regPhoto||"",createdAt:serverTimestamp()});
+    regName=regPw=regPhoto="";authMode="sent";return paint()}
   case"login":{const e=emps.find(x=>x.id===selId),pw=val("#pw");if(!e)return toast("Adını seç.");
     if(!e.h){if(pw.length<4)return toast("İlk girişte en az 4 karakterlik bir şifre belirle.");await updateDoc(doc(db,"employees",e.id),{h:await sha(e.id+"|"+pw)});toast("Şifren kaydedildi.")}
     else if(await sha(e.id+"|"+pw)!==e.h)return toast("Şifre yanlış.");
@@ -263,7 +277,7 @@ async function act(a,id){try{switch(a){
     else if(await sha("admin|"+p)!==adminH)return toast("Şifre yanlış.");
     isAdmin=true;SS.s("ck_adm","1");view="admin";tab="pano";await askNotif();return paint()}
   case"admout":isAdmin=false;SS.s("ck_adm","");day=ymd(new Date());listenDay();view=meId?"staff":"auth";authMode="home";return paint();
-  case"tab":tab=id;delId="";return paint();
+  case"tab":tab=id;delId="";clrAsk=false;resetId="";return paint();
   case"addst":{const n=val("#nn").trim().replace(/\s+/g," "),p=val("#np");
     if(n.length<2)return toast("Ad yaz.");if(p&&p.length<4)return toast("Şifre en az 4 karakter.");
     if(emps.some(e=>e.name.toLocaleLowerCase("tr")===n.toLocaleLowerCase("tr")))return toast("Bu isim zaten var.");
@@ -272,6 +286,12 @@ async function act(a,id){try{switch(a){
   case"reset":{const p=val("#r_"+id);if(p.length<4)return toast("En az 4 karakter.");await updateDoc(doc(db,"employees",id),{h:await sha(id+"|"+p)});$("#r_"+id).value="";return toast("Şifre güncellendi.")}
   case"askdel":delId=id;return paint();
   case"askrst":resetId=id;return paint();
+  case"appr":await updateDoc(doc(db,"employees",id),{pending:false});return toast("Kayıt onaylandı.");
+  case"rej":await deleteDoc(doc(db,"employees",id));return toast("İstek reddedildi.");
+  case"askclr":clrAsk=true;return paint();
+  case"clr":{clrAsk=false;const sn=await getDocs(query(collection(db,"breaks"),where("branch","==",BRANCH))),D=sn.docs;
+    for(let i=0;i<D.length;i+=400){const wb=writeBatch(db);D.slice(i,i+400).forEach(d=>wb.delete(d.ref));await wb.commit()}
+    paint();return toast(D.length+" mola kaydı silindi.")}
   case"rst":{resetId="";const L=dayLogs.filter(b=>b.employeeName===id&&!b.reset);
     await Promise.all(L.map(b=>updateDoc(doc(db,"breaks",b.id),{reset:true})));paint();return toast(id+" için mola hakkı sıfırlandı.")}
   case"savecfg":{const t={};for(const k of Object.keys(TYPES)){const v=parseInt(val("#s_"+k),10);if(!(v>=1&&v<=240))return toast(cap(k)+" için 1-240 dk gir.");t[k]=v}
@@ -306,6 +326,10 @@ document.addEventListener("pointerdown",unlockVoice,{once:true});
 function tick(){
   document.querySelectorAll(".t[data-s]").forEach(el=>{const ms=Date.now()-Number(el.dataset.s);el.textContent=clock(ms);el.classList.toggle("late",ms>Number(el.dataset.l)*6e4)});
   if(view!=="admin"&&day!==ymd(new Date())){day=ymd(new Date());listenDay()}
+  const now0=Date.now();
+  for(const b of active){const L0=lim(b)*6e4,T=st(b)+L0+AUTO_MIN*6e4;
+    if(now0>=T&&now0-(al[b.id+"x"]||0)>30000){al[b.id+"x"]=now0;
+      updateDoc(doc(db,"breaks",b.id),{status:"completed",endTime:Timestamp.fromMillis(T),auto:true}).catch(()=>{})}}
   const me=view==="staff"?curMe():null,now=Date.now();
   for(const b of active){const el=now-st(b),L=lim(b)*6e4;
     if(me&&(b.employeeId===me.id||b.employeeName===me.name)){

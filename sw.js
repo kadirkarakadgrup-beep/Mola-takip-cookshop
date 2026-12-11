@@ -1,4 +1,4 @@
-const CACHE = "mola-v4";
+const CACHE = "mola-v5";
 const SHELL = ["./", "index.html", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
